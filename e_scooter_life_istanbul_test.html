@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>E-SCOOTER LIFE: ISTANBUL — İlk Test</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;color:#fff;font-family:system-ui,-apple-system,Arial}
+#game{position:fixed;inset:0}canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none}
+.top{display:flex;justify-content:space-between;align-items:flex-start;padding:14px;gap:10px}
+.panel{background:#101820d9;border:1px solid #ffffff26;border-radius:15px;padding:10px 13px;backdrop-filter:blur(8px);box-shadow:0 5px 20px #0004}
+.brand{font-weight:900;letter-spacing:.5px;font-size:14px}.sub{font-size:10px;color:#b7c5ce;margin-top:2px}
+.metrics{display:flex;gap:8px}.metric{text-align:center;min-width:68px}.num{font-size:21px;font-weight:900;font-variant-numeric:tabular-nums}.unit{font-size:10px;color:#b7c5ce}
+#controls{position:fixed;bottom:20px;left:0;right:0;display:flex;justify-content:space-between;align-items:end;padding:0 18px;gap:12px;pointer-events:none}
+.cluster{display:flex;gap:10px;align-items:end;pointer-events:auto}
+.ctrl{width:68px;height:68px;border-radius:50%;border:1px solid #ffffff55;background:#14232ddd;color:white;font-size:24px;font-weight:800;box-shadow:0 5px 18px #0007;touch-action:none;user-select:none}
+.ctrl:active,.ctrl.down{background:#19a875;color:#061b15;transform:scale(.96)}
+.ctrl.small{width:54px;height:54px;font-size:19px}
+.ctrl.go{width:82px;height:82px;background:#13a879;color:#041b13;border:0}
+.ctrl.brake{background:#b53c42}
+#phoneBtn{position:fixed;right:15px;top:92px;pointer-events:auto;border:1px solid #ffffff55;background:#14232ddd;color:white;border-radius:14px;padding:11px 13px;font-size:20px}
+#hint{position:fixed;left:50%;top:85px;transform:translateX(-50%);font-size:12px;color:#e8f1f5;background:#101820aa;padding:7px 12px;border-radius:20px;white-space:nowrap}
+#phone{display:none;position:fixed;inset:0;background:linear-gradient(160deg,#162b3b,#07121b);z-index:5;padding:22px}
+#phone.show{display:flex;flex-direction:column}
+.phonehead{display:flex;justify-content:space-between;align-items:center;font-size:20px;font-weight:800}
+#closePhone{border:0;border-radius:12px;padding:9px 13px;background:#ffffff20;color:white;font-size:18px}
+.apps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:28px}
+.app{background:#ffffff12;border:1px solid #ffffff25;border-radius:20px;padding:22px 12px;text-align:center;font-size:16px}
+.app span{display:block;font-size:32px;margin-bottom:9px}
+#phoneContent{display:none;margin-top:20px;background:#ffffff12;border-radius:18px;padding:18px;line-height:1.6}
+#phoneContent.show{display:block}
+#toast{position:fixed;bottom:112px;left:50%;transform:translateX(-50%);background:#101820dd;border:1px solid #ffffff33;padding:9px 14px;border-radius:20px;font-size:12px;opacity:0;transition:opacity .2s;pointer-events:none}
+@media(min-width:700px){.ctrl{width:76px;height:76px}.ctrl.go{width:92px;height:92px}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div class="top">
+  <div class="panel"><div class="brand">E-SCOOTER LIFE</div><div class="sub">İSTANBUL • SÜRÜŞ TESTİ</div></div>
+  <div class="metrics">
+   <div class="panel metric"><div class="num"><span id="speed">0</span></div><div class="unit">KM/SA</div></div>
+   <div class="panel metric"><div class="num"><span id="battery">100</span>%</div><div class="unit">BATARYA</div></div>
+  </div>
+ </div>
+ <div id="hint">Gaz: basılı tut • Yön: ◀ ▶</div>
+ <button id="phoneBtn" aria-label="Telefon">📱</button>
+</div>
+<div id="controls">
+ <div class="cluster">
+  <button class="ctrl small" data-action="left">◀</button>
+  <button class="ctrl small" data-action="right">▶</button>
+ </div>
+ <div class="cluster">
+  <button class="ctrl brake" data-action="brake">Ⅱ</button>
+  <button class="ctrl go" data-action="go">⚡</button>
+ </div>
+</div>
+<div id="toast"></div>
+<div id="phone">
+ <div class="phonehead"><span>📱 Scooter Telefonu</span><button id="closePhone">✕</button></div>
+ <div class="apps">
+  <div class="app" data-app="nav"><span>🗺️</span>Navigasyon</div>
+  <div class="app" data-app="call"><span>📞</span>Aramalar</div>
+  <div class="app" data-app="battery"><span>🔋</span>Batarya</div>
+  <div class="app" data-app="settings"><span>⚙️</span>Ayarlar</div>
+ </div>
+ <div id="phoneContent"></div>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const mount=document.getElementById('game');
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x9bc8df); scene.fog=new THREE.Fog(0x9bc8df,55,190);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,500);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.7)); renderer.setSize(innerWidth,innerHeight); renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap; mount.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xeaf6ff,0x60705a,2));
+const sun=new THREE.DirectionalLight(0xffffff,2.1);sun.position.set(-25,45,20);sun.castShadow=true;scene.add(sun);
+const mat=(c,r=.85)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const asphalt=mat(0x343b40),side=mat(0x9b9b91),line=mat(0xf5f0d9),grass=mat(0x547b4d),dark=mat(0x17232b);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(500,500),grass);floor.rotation.x=-Math.PI/2;floor.position.y=-.12;floor.receiveShadow=true;scene.add(floor);
+const road=new THREE.Mesh(new THREE.PlaneGeometry(13,500),asphalt);road.rotation.x=-Math.PI/2;road.position.y=0;road.receiveShadow=true;scene.add(road);
+for(let x of [-6.8,6.8]){let curb=new THREE.Mesh(new THREE.BoxGeometry(.55,.22,500),side);curb.position.set(x,.05,0);scene.add(curb)}
+for(let z=-245;z<250;z+=12){let stripe=new THREE.Mesh(new THREE.BoxGeometry(.16,.025,5),line);stripe.position.set(0,.025,z);scene.add(stripe)}
+// Simple Istanbul-style street buildings and trees
+for(let z=-220;z<240;z+=17){
+ for(let s of [-1,1]){
+  const w=5+Math.random()*5,h=7+Math.random()*18,d=8+Math.random()*6;
+  const colors=[0xc9b69b,0xd7d0bd,0xb9c4c4,0xd9b7a1,0xaab7ad];
+  const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(colors[Math.floor(Math.random()*colors.length)]));
+  b.position.set(s*(11+w/2),h/2-.05,z+(Math.random()-.5)*5);b.castShadow=true;b.receiveShadow=true;scene.add(b);
+  for(let yy=2.4;yy<h-1;yy+=2.7)for(let xx=-w/2+1;xx<w/2-0.5;xx+=2){
+   const win=new THREE.Mesh(new THREE.PlaneGeometry(.85,1.15),mat(0x476a7a,.35));
+   win.position.set(b.position.x+xx,yy,b.position.z+d/2+.012);scene.add(win);
+  }
+  if(Math.random()>.25){const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.16,.22,2,7),mat(0x69513a));trunk.position.set(s*9,1,z);scene.add(trunk);const crown=new THREE.Mesh(new THREE.SphereGeometry(1.5,9,7),mat(0x39734b));crown.position.set(s*9,3,z);crown.scale.y=1.2;scene.add(crown)}
+ }
+}
+// scooter model placeholder, built from simple parts
+const scooter=new THREE.Group();scene.add(scooter);
+const black=mat(0x15191d,.5),bodymat=mat(0x16a879,.35),rubber=mat(0x090b0d),metal=mat(0xb9c3c8,.3);
+function box(parent,w,h,d,m,x,y,z){let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
+function wheel(parent,x,z){let o=new THREE.Mesh(new THREE.CylinderGeometry(.34,.34,.18,24),rubber);o.rotation.z=Math.PI/2;o.position.set(x,.35,z);o.castShadow=true;parent.add(o);let hub=new THREE.Mesh(new THREE.CylinderGeometry(.12,.12,.19,16),metal);hub.rotation.z=Math.PI/2;hub.position.copy(o.position);parent.add(hub)}
+wheel(scooter,0,-.9);wheel(scooter,0,.85);
+box(scooter,.42,.14,1.25,black,0,.65,0);
+box(scooter,.3,.28,.48,bodymat,0,.83,-.12);
+const stem=new THREE.Mesh(new THREE.CylinderGeometry(.055,.07,1.25,12),metal);stem.position.set(0,1.42,.7);stem.rotation.x=-.2;scooter.add(stem);
+box(scooter,1.05,.09,.12,black,0,2.02,.82);
+box(scooter,.25,.18,.18,bodymat,0,1.88,.82);
+scooter.position.set(0,0,3.5);
+camera.position.set(0,4.1,9.5);camera.lookAt(0,1,0);
+
+const state={speed:0,battery:100,steer:0,go:false,brake:false,left:false,right:false};
+const speedEl=document.getElementById('speed'),batEl=document.getElementById('battery');
+function bindButton(btn,action){
+ const down=e=>{e.preventDefault();state[action]=true;btn.classList.add('down')};
+ const up=e=>{e.preventDefault();state[action]=false;btn.classList.remove('down')};
+ btn.addEventListener('pointerdown',down);['pointerup','pointercancel','pointerleave'].forEach(ev=>btn.addEventListener(ev,up));
+}
+document.querySelectorAll('[data-action]').forEach(b=>bindButton(b,b.dataset.action));
+let last=performance.now(),distance=0;
+function animate(now){
+ requestAnimationFrame(animate);let dt=Math.min((now-last)/1000,.04);last=now;
+ if(state.go)state.speed=Math.min(45,state.speed+15*dt);else state.speed=Math.max(0,state.speed-3.2*dt);
+ if(state.brake)state.speed=Math.max(0,state.speed-27*dt);
+ const turn=(state.left?1:0)-(state.right?1:0);
+ scooter.rotation.y+=(turn*.42-scooter.rotation.y)*Math.min(1,dt*4);
+ const forward=state.speed/3.6;
+ scooter.position.x+=Math.sin(scooter.rotation.y)*forward*dt;
+ scooter.position.z-=Math.cos(scooter.rotation.y)*forward*dt;
+ scooter.position.x=THREE.MathUtils.clamp(scooter.position.x,-4.8,4.8);
+ distance+=forward*dt;
+ if(state.go&&state.speed>1)state.battery=Math.max(0,state.battery-.0018*state.speed*dt);
+ speedEl.textContent=Math.round(state.speed);batEl.textContent=Math.round(state.battery);
+ const target=new THREE.Vector3(scooter.position.x,1.25,scooter.position.z+1.0);
+ camera.position.lerp(new THREE.Vector3(scooter.position.x,4.2,scooter.position.z+7.6),.09);
+ camera.lookAt(target);
+ renderer.render(scene,camera);
+}
+requestAnimationFrame(animate);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+const phone=document.getElementById('phone'),content=document.getElementById('phoneContent');
+document.getElementById('phoneBtn').onclick=()=>phone.classList.add('show');
+document.getElementById('closePhone').onclick=()=>phone.classList.remove('show');
+function toast(t){const el=document.getElementById('toast');el.textContent=t;el.style.opacity=1;setTimeout(()=>el.style.opacity=0,1600)}
+document.querySelectorAll('.app').forEach(a=>a.onclick=()=>{
+ const app=a.dataset.app;content.classList.add('show');
+ const views={
+ nav:'<b>🗺️ Navigasyon</b><br>Konum: İstanbul test caddesi<br>Rota: İleri doğru devam et<br><small>Harita bağlantısı sonraki aşamada eklenecek.</small>',
+ call:'<b>📞 Aramalar</b><br>Son aramalar<br>• Kayıtlı kişi bulunmuyor<br><button id="fakeCall" style="margin-top:12px;padding:10px;border:0;border-radius:10px">Acil servisi ara (demo)</button>',
+ battery:'<b>🔋 Batarya durumu</b><br>Şarj: '+Math.round(state.battery)+'%<br>Tahmini menzil: '+Math.round(state.battery*.42)+' km',
+ settings:'<b>⚙️ Ayarlar</b><br>Ses: Açık<br>Sürüş modu: Normal<br>Bu ayarlar sonraki sürümde çalışır hale getirilecek.'
+ };
+ content.innerHTML=views[app];const f=document.getElementById('fakeCall');if(f)f.onclick=()=>toast('Demo: Arama özelliği sonraki aşamada bağlanacak.');
+});
+</script>
+</body></html>
